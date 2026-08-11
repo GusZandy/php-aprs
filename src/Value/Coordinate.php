@@ -120,7 +120,11 @@ final class Coordinate implements \Stringable
             $decimal = -$decimal;
         }
 
-        return [round($decimal, 6), $ambiguity];
+        // Eight decimals is about a millimetre — far finer than any APRS
+        // format resolves, so this only trims floating-point noise from the
+        // division. It matches the precision the compressed decoder keeps, so
+        // the same position decodes identically whichever format carried it.
+        return [round($decimal, 8), $ambiguity];
     }
 
     /**

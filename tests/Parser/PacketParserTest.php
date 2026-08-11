@@ -6,6 +6,7 @@ namespace Aprs\Tests\Parser;
 
 use Aprs\Exception\ParseException;
 use Aprs\Packet\DataType;
+use Aprs\Packet\StatusPacket;
 use Aprs\Packet\UnknownPacket;
 use Aprs\Parser\PacketParser;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,8 +37,10 @@ final class PacketParserTest extends TestCase
         $packet = $this->parser->parse('YC2UTC>APRS:>Status text');
 
         self::assertTrue($packet->path->isEmpty());
-        self::assertInstanceOf(UnknownPacket::class, $packet);
         self::assertSame(DataType::Status, $packet->dataType());
+        // Status reports gained a parser of their own, so this is no longer an
+        // UnknownPacket. The envelope handling under test is unchanged.
+        self::assertInstanceOf(StatusPacket::class, $packet);
     }
 
     public function testRoundTripsToTnc2(): void

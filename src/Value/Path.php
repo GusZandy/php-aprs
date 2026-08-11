@@ -116,6 +116,9 @@ final class Path implements \Stringable, \Countable, \IteratorAggregate
         return count($this->hops);
     }
 
+    /**
+     * @return \ArrayIterator<int, Digipeater>
+     */
     public function getIterator(): \ArrayIterator
     {
         return new \ArrayIterator($this->hops);

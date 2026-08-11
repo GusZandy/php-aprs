@@ -1,0 +1,14 @@
+parameters:
+    level: 6
+
+    # Only the library is analysed. The example scripts are deliberately loose
+    # so they read well standalone, and `composer lint` still covers them.
+    paths:
+        - src
+        - tests
+
+    # PHPDoc types are documentation, not runtime guarantees. This is a public
+    # library that untyped code will call, so defensive checks like the
+    # `instanceof` guard in Path's constructor are deliberate even though
+    # PHPStan can prove them redundant from the annotations alone.
+    treatPhpDocTypesAsCertain: false

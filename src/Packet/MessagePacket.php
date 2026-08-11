@@ -37,10 +37,18 @@ final class MessagePacket extends Packet
 
     /**
      * The addressee as a {@see Callsign}, or null for bulletins and other
-     * pseudo-addressees that are not valid callsigns.
+     * pseudo-addressees that do not identify a station.
+     *
+     * Bulletin addressees such as `BLN3WX` are syntactically valid callsigns,
+     * so they are excluded explicitly — returning one would imply a station
+     * that does not exist.
      */
     public function addresseeCallsign(): ?Callsign
     {
+        if ($this->isBulletin()) {
+            return null;
+        }
+
         return Callsign::tryFromString($this->addressee);
     }
 

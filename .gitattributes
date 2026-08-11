@@ -1,0 +1,15 @@
+# Keep the Composer dist archive to just the library. Anyone who installs
+# php-aprs gets src/ and the licence, not the test suite and CI config.
+/.github            export-ignore
+/tests              export-ignore
+/examples           export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/phpstan.neon.dist  export-ignore
+/phpunit.xml.dist   export-ignore
+/CONTRIBUTING.md    export-ignore
+/RELEASING.md       export-ignore
+
+# Normalise line endings so packets in test fixtures stay byte-exact.
+* text=auto eol=lf

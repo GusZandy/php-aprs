@@ -37,7 +37,19 @@ final class PacketParser
         $this->payloadParsers = $payloadParsers ?? [
             new PositionParser(),
             new MessageParser(),
+            new MicEParser(),
+            new StatusParser(),
+            new WeatherParser(),
+            new ObjectParser(),
+            new TelemetryParser(),
+            new ThirdPartyParser(),
         ];
+
+        foreach ($this->payloadParsers as $parser) {
+            if ($parser instanceof ParserAware) {
+                $parser->setPacketParser($this);
+            }
+        }
     }
 
     /**
@@ -46,6 +58,10 @@ final class PacketParser
      */
     public function register(PayloadParser $parser): self
     {
+        if ($parser instanceof ParserAware) {
+            $parser->setPacketParser($this);
+        }
+
         array_unshift($this->payloadParsers, $parser);
 
         return $this;

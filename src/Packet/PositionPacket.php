@@ -15,7 +15,7 @@ use Aprs\Value\Path;
  * that may appear at the start of the comment field; when present they are
  * decoded here and stripped from {@see $comment}.
  */
-final class PositionPacket extends Packet
+class PositionPacket extends Packet
 {
     /**
      * @param string                  $symbolTable   `/` primary, `\` alternate, or an overlay character
@@ -43,8 +43,30 @@ final class PositionPacket extends Packet
         public readonly ?int $altitudeFeet = null,
         public readonly ?string $phg = null,
         public readonly ?float $rangeMiles = null,
+        public readonly ?string $overlay = null,
+        public readonly bool $compressed = false,
+        public readonly ?bool $gpsFixCurrent = null,
+        public readonly ?\Aprs\Value\WeatherData $weather = null,
     ) {
         parent::__construct($source, $destination, $path, $payload, $raw);
+    }
+
+    /**
+     * True when this position also carries a weather observation, which APRS
+     * signals with the `_` symbol code.
+     */
+    public function hasWeather(): bool
+    {
+        return $this->weather !== null;
+    }
+
+    /**
+     * The symbol as a table/code pair, resolving a compressed overlay back to
+     * the overlay character actually intended for display.
+     */
+    public function displaySymbol(): string
+    {
+        return ($this->overlay ?? $this->symbolTable) . $this->symbolCode;
     }
 
     public function latitude(): float
@@ -78,6 +100,8 @@ final class PositionPacket extends Packet
      */
     public function altitudeMeters(): ?float
     {
-        return $this->altitudeFeet === null ? null : round($this->altitudeFeet * 0.3048, 3);
+        // Four decimals keeps the conversion exact for whole feet; three would
+        // quietly round 123 ft from 37.4904 m to 37.490 m.
+        return $this->altitudeFeet === null ? null : round($this->altitudeFeet * 0.3048, 4);
     }
 }

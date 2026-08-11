@@ -33,6 +33,7 @@ final class PositionParser implements PayloadParser
     public function __construct(
         private readonly TimestampParser $timestampParser = new TimestampParser(),
         private readonly ?\DateTimeImmutable $referenceTime = null,
+        private readonly WeatherDecoder $weatherDecoder = new WeatherDecoder(),
     ) {
     }
 
@@ -68,11 +69,8 @@ final class PositionParser implements PayloadParser
             throw ParseException::malformed($raw, 'Position report has no position data');
         }
 
-        if (!ctype_digit($body[0])) {
-            throw ParseException::malformed(
-                $raw,
-                'Compressed position reports are not supported yet (expected a digit at the start of the latitude)',
-            );
+        if (CompressedPosition::looksCompressed($body)) {
+            return $this->parseCompressed($type, $source, $destination, $path, $payload, $raw, $body, $timestamp);
         }
 
         if (strlen($body) < self::UNCOMPRESSED_LENGTH) {
@@ -89,6 +87,19 @@ final class PositionParser implements PayloadParser
 
         [$comment, $altitude] = $this->extractAltitude($comment);
 
+        $course = $extension['course'];
+        $speed = $extension['speed'];
+        $weather = null;
+
+        // The `_` symbol marks a weather station. For those the 7-character
+        // extension is wind direction and speed rather than course and speed,
+        // and the comment is a run of weather fields.
+        if ($symbolCode === '_') {
+            [$weather, $comment] = $this->decodeWeather($comment, $extension);
+            $course = null;
+            $speed = null;
+        }
+
         return new PositionPacket(
             source: $source,
             destination: $destination,
@@ -101,11 +112,94 @@ final class PositionParser implements PayloadParser
             comment: rtrim($comment),
             timestamp: $timestamp,
             messagingCapable: $type->supportsMessaging(),
-            course: $extension['course'],
-            speed: $extension['speed'],
+            course: $course,
+            speed: $speed,
             altitudeFeet: $altitude,
             phg: $extension['phg'],
             rangeMiles: $extension['range'],
+            weather: $weather,
+        );
+    }
+
+    /**
+     * Decode the weather run that follows a `_` symbol, folding in the wind
+     * direction and speed that were carried in the data extension slot.
+     *
+     * @param array{course: int|null, speed: float|null, phg: string|null, range: float|null, consumed: int} $extension
+     *
+     * @return array{0: \Aprs\Value\WeatherData, 1: string}
+     */
+    private function decodeWeather(string $comment, array $extension): array
+    {
+        [$weather, $leftovers] = $this->weatherDecoder->decode($comment);
+
+        $windDirection = $weather->windDirection ?? $extension['course'];
+        $windSpeed = $weather->windSpeedMph ?? ($extension['speed'] === null ? null : (int) round($extension['speed']));
+
+        return [
+            new \Aprs\Value\WeatherData(
+                windDirection: $windDirection,
+                windSpeedMph: $windSpeed,
+                windGustMph: $weather->windGustMph,
+                temperatureF: $weather->temperatureF,
+                rain1h: $weather->rain1h,
+                rain24h: $weather->rain24h,
+                rainSinceMidnight: $weather->rainSinceMidnight,
+                humidity: $weather->humidity,
+                pressureMillibars: $weather->pressureMillibars,
+                luminosity: $weather->luminosity,
+                snow24h: $weather->snow24h,
+                rainCounter: $weather->rainCounter,
+                waterHeightFeet: $weather->waterHeightFeet,
+                batteryVolts: $weather->batteryVolts,
+            ),
+            $leftovers,
+        ];
+    }
+
+    /**
+     * Build a packet from the 13-byte compressed form.
+     *
+     * Compressed reports have no 7-character data extension: course/speed and
+     * range live in the two `cs` bytes instead, so everything after the
+     * position is comment.
+     */
+    private function parseCompressed(
+        DataType $type,
+        Callsign $source,
+        Callsign $destination,
+        Path $path,
+        string $payload,
+        string $raw,
+        string $body,
+        ?\DateTimeImmutable $timestamp,
+    ): PositionPacket {
+        $compressed = CompressedPosition::parse($body, $raw);
+
+        [$comment, $altitude] = $this->extractAltitude($compressed->remainder);
+
+        return new PositionPacket(
+            source: $source,
+            destination: $destination,
+            path: $path,
+            payload: $payload,
+            raw: $raw,
+            coordinate: $compressed->coordinate,
+            symbolTable: $compressed->symbolTable,
+            symbolCode: $compressed->symbolCode,
+            comment: rtrim($comment),
+            timestamp: $timestamp,
+            messagingCapable: $type->supportsMessaging(),
+            course: $compressed->course,
+            speed: $compressed->speed,
+            // A `/A=` comment extension wins over the cs altitude, because a
+            // station that sends both means the explicit one.
+            altitudeFeet: $altitude ?? $compressed->altitudeFeet,
+            phg: null,
+            rangeMiles: $compressed->rangeMiles,
+            overlay: $compressed->overlay,
+            compressed: true,
+            gpsFixCurrent: $compressed->gpsFixCurrent,
         );
     }
 

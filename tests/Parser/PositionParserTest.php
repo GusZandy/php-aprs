@@ -127,12 +127,19 @@ final class PositionParserTest extends TestCase
         self::assertSame('0748.  S', $packet->coordinate->toAprsLatitude());
     }
 
-    public function testCompressedPositionIsRejectedWithAClearMessage(): void
+    /**
+     * Compressed positions were rejected in the first release of the parser
+     * and are now decoded. This guards the handover: a compressed body must
+     * reach the compressed path rather than being misread as uncompressed.
+     */
+    public function testCompressedPositionIsDecodedNotRejected(): void
     {
-        $this->expectException(ParseException::class);
-        $this->expectExceptionMessageMatches('/[Cc]ompressed/');
+        $packet = $this->parsePosition('YC2UTC>APRS:!/5L!!<*e7> sT');
 
-        $this->parser->parse('YC2UTC>APRS:!/5L!!<*e7> sT');
+        self::assertTrue($packet->compressed);
+        self::assertEqualsWithDelta(49.5, $packet->latitude(), 1e-4);
+        self::assertSame('/', $packet->symbolTable);
+        self::assertSame('>', $packet->symbolCode);
     }
 
     public function testTruncatedPositionThrows(): void
